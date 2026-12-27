@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="I falò">
+<meta name="theme-color" content="#07080f">
+<title>I falò</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#07080f;color:#e9e2cf;font-family:Georgia,serif}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.scr{display:none;height:100%;max-width:520px;margin:0 auto;flex-direction:column;padding:12px;gap:9px}
+.scr.on{display:flex}
+h1{font-size:40px;color:#ffb347;font-weight:normal}
+h2{font-size:20px;color:#ffb347;font-weight:normal}
+button,.file{font:15px Georgia,serif;background:#161a2c;color:#e9e2cf;border:1px solid #6b6f8c;border-radius:3px;padding:10px 13px;cursor:pointer;text-align:center}
+button:disabled{opacity:.35}
+button.del{border-color:#c0604e;color:#e58b78}
+button.main{border-color:#ffb347;color:#ffb347}
+.small{font-size:13px!important;padding:6px 9px!important}
+.row{display:flex;gap:7px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.scroll{flex:1;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:9px}
+.scroll>*{flex:none}
+.box{border:1px solid #2c3150;border-radius:3px;padding:10px;display:flex;flex-direction:column;gap:7px}
+.dim{color:#8b8fa8;font-size:13px}
+input[type=file]{display:none}
+input[type=text]{width:100%;background:#0d1020;color:#e9e2cf;border:1px solid #2c3150;padding:7px;font:15px Georgia,serif}
+canvas{width:100%;image-rendering:pixelated;touch-action:none;display:block}
+.fr{width:100%;text-align:left;line-height:1.35}
+.fr.a{border-left:5px solid #ffb347}.fr.b{border-left:5px solid #6fc3d6}
+.fr.sel{background:#3a3050;border-color:#fff}
+.bar{height:8px;background:#1d2138}.bar i{display:block;height:100%;background:#ffb347}
+#toast{position:fixed;left:12px;right:12px;bottom:14px;background:#e9e2cf;color:#111;padding:10px;text-align:center;display:none;z-index:9}
+@media print{
+  body *{visibility:hidden}
+  html,body,.scr.on,.scroll{height:auto!important;overflow:visible!important;background:#fff;color:#000}
+  #bookBody,#bookBody *{visibility:visible;color:#000!important}
+  #bookBody{position:absolute;left:0;top:0;width:100%;display:block}
+  #bookBody button{display:none}
+  #bookBody p{margin-bottom:10px}
+}
+</style>
+</head>
+<body>
+
+<section id="home" class="scr on">
+  <h1>I falò</h1>
+  <div class="scroll">
+    <p class="dim">Un libro: cammini e raccogli frasi. Due libri: tieni acceso il fuoco unendole.</p>
+    <div id="slots"></div>
+    <p class="dim">EPUB o TXT. Il testo resta sul tuo dispositivo. Condividi solo testi liberi da diritti.</p>
+    <div class="box" id="modeOne">
+      <h2>Un libro · I falò</h2>
+      <button class="small" id="pick"></button>
+      <button class="main" id="goFalo">Continua</button>
+      <button class="del small" id="newFalo">Ricomincia da zero</button>
+      <button class="small" id="bookFalo">Il mio libro</button>
+    </div>
+    <div class="box" id="modeTwo">
+      <h2>Due libri · La veglia</h2>
+      <button class="main" id="goVeglia">Continua</button>
+      <button class="del small" id="newVeglia">Ricomincia da zero</button>
+      <button class="small" id="bookVeglia">Il mio libro</button>
+    </div>
+  </div>
+</section>
+
+<section id="falo" class="scr">
+  <div class="row">
+    <button class="small" data-home>‹ Esci</button><span class="dim" id="fInfo"></span><button class="small" id="fSave">Salva</button>
+  </div>
+  <canvas id="c" width="180" height="200"></canvas>
+  <div class="scroll" id="fPanel"></div>
+</section>
+
+<section id="veglia" class="scr">
+  <div class="row">
+    <button class="small" data-home>‹ Esci</button><span class="dim" id="vInfo"></span><button class="small" id="vSave">Salva</button>
+  </div>
+  <canvas id="v" width="180" height="56"></canvas>
+  <div class="dim">fuoco</div><div class="bar"><i id="vFire"></i></div>
+  <div class="dim">tempo</div><div class="bar"><i id="vTime" style="background:#8b8fa8"></i></div>
+  <div class="scroll" id="vPanel"></div>
+  <div class="row">
+    <button class="small" id="vSwap">Ordine: A → B</button>
+    <button class="main" id="vJoin" disabled>Unisci</button>
+  </div>
+</section>
+
+<section id="book" class="scr">
+  <div class="row"><button class="small" data-home>‹ Indietro</button><button class="small del" id="bkClear">Cancella tutto</button></div>
+  <input type="text" id="bkTitle" aria-label="Titolo del tuo libro">
+  <div class="scroll" id="bookBody"></div>
+  <div class="row">
+    <button id="exEpub">EPUB</button><button id="exTxt">TXT</button><button id="exPdf">Stampa / PDF</button>
+  </div>
+</section>
+
+<section id="chap" class="scr">
+  <h2>Capitoli da usare</h2>
+  <p class="dim">Togli introduzioni, note e indici: possono essere ancora protetti.</p>
+  <div class="scroll" id="chList"></div>
+  <button class="main" id="chOk">Fatto</button>
+</section>
+
+<div id="toast" role="status"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let screen="home",toastT;
+function show(id){screen=id;document.querySelectorAll(".scr").forEach(s=>s.classList.toggle("on",s.id===id))}
+function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>e.style.display="none",2600)}
+/* conferma in due tocchi */
+let armed=null;
+function disarm(){if(armed){armed.b.textContent=armed.label;clearTimeout(armed.t);armed=null}}
+function confirmTap(b,fn){
+  if(armed&&armed.b===b){disarm();fn();return}
+  disarm();armed={b,label:b.textContent,t:setTimeout(disarm,3000)};b.textContent="Sicuro?";
+}
+
+/* ---------- memoria ---------- */
+const mem={};let dbp=null;
+function db(){return dbp||(dbp=new Promise((ok,ko)=>{const r=indexedDB.open("ifalo",1);r.onupgradeneeded=()=>r.result.createObjectStore("k");r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))}
+async function put(k,v){mem[k]=v;try{const d=await db();await new Promise((ok,ko)=>{const t=d.transaction("k","readwrite");v==null?t.objectStore("k").delete(k):t.objectStore("k").put(v,k);t.oncomplete=ok;t.onerror=ko});return true}catch(e){return false}}
+async function get(k){try{const d=await db();return await new Promise((ok,ko)=>{const r=d.transaction("k").objectStore("k").get(k);r.onsuccess=()=>ok(r.result??null);r.onerror=ko})}catch(e){return mem[k]??null}}
+
+const S={A:null,B:null,falo:null,veglia:null};
+
+/* ---------- lettura EPUB e TXT ---------- */
+async function unzip(buf){
+  const d=new DataView(buf),u=new Uint8Array(buf);let e=buf.byteLength-22;
+  while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw Error("zip");
+  const n=d.getUint16(e+10,true);let p=d.getUint32(e+16,true);const files={};
+  for(let i=0;i<n;i++){
+    const method=d.getUint16(p+10,true),size=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),xl=d.getUint16(p+30,true),cl=d.getUint16(p+32,true),off=d.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));
+    const start=off+30+d.getUint16(off+26,true)+d.getUint16(off+28,true);
+    files[name]={method,data:u.subarray(start,start+size)};
+    p+=46+nl+xl+cl;
+  }
+  return async name=>{
+    const f=files[name];if(!f)return null;
+    if(f.method===0)return new TextDecoder().decode(f.data);
+    const st=new Blob([f.data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Response(st).text();
+  };
+}
+function sentences(text){
+  const t=text.replace(/\u00ad/g,"").replace(/\s+/g," ").trim();
+  const raw=t.match(/[^.!?…]+(?:[.!?…]+["»”’')\]]*|$)/g)||[],out=[];
+  for(let s of raw){
+    s=s.trim();if(!s)continue;
+    const last=out[out.length-1];
+    if(last&&(/\b(sig|dott|prof|ecc|pag|cap|[A-Z])\.$/i.test(last)||s.length<4||/^[a-zàèéìòù,;]/.test(s)))out[out.length-1]=last+" "+s;
+    else out.push(s);
+  }
+  return out;
+}
+async function readEpub(file){
+  const read=await unzip(await file.arrayBuffer());
+  const xml=s=>new DOMParser().parseFromString(s,"application/xml");
+  const cont=xml(await read("META-INF/container.xml"));
+  const path=cont.getElementsByTagName("rootfile")[0].getAttribute("full-path");
+  const opf=xml(await read(path)),base=path.includes("/")?path.slice(0,path.lastIndexOf("/")+1):"";
+  const meta=n=>{const e=opf.getElementsByTagName("dc:"+n)[0];return e?e.textContent.trim():""};
+  const items={};for(const i of opf.getElementsByTagName("item"))items[i.getAttribute("id")]=i.getAttribute("href");
+  const chapters=[];
+  for(const r of opf.getElementsByTagName("itemref")){
+    const href=items[r.getAttribute("idref")];if(!href)continue;
+    const full=new URL(href,"http://x/"+base).pathname.slice(1);
+    const html=await read(decodeURIComponent(full));if(!html)continue;
+    const doc=new DOMParser().parseFromString(html,"text/html");
+    doc.querySelectorAll("script,style,sup,nav").forEach(e=>e.remove());
+    let ps=[...doc.querySelectorAll("p,li,blockquote")].filter(e=>!e.querySelector("p,li,blockquote")).map(e=>e.textContent);
+    if(ps.join("").length<200)ps=[doc.body?doc.body.textContent:""];
+    const sen=ps.flatMap(sentences);
+    if(sen.join(" ").length<300)continue;
+    const h=doc.querySelector("h1,h2,h3");
+    chapters.push({name:(h&&h.textContent.trim().slice(0,60))||"Parte "+(chapters.length+1),s:sen,on:true});
+  }
+  return {title:meta("title"),author:meta("creator"),chapters};
+}
+async function readTxt(file){
+  const buf=await file.arrayBuffer();let t;
+  try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){t=new TextDecoder("windows-1252").decode(buf)}
+  const parts=t.split(/^\s*((?:capitolo|parte)\s+\S+|[IVXL]{1,7}\.?)\s*$/im),chapters=[];
+  const add=(name,body)=>{const s=sentences(body);if(s.join(" ").length>=300)chapters.push({name,s,on:true})};
+  if(parts.length>2){add("Inizio",parts[0]);for(let i=1;i<parts.length;i+=2)add(parts[i],parts[i+1]||"")}
+  if(!chapters.length){const s=sentences(t);for(let i=0;i<s.length;i+=60)chapters.push({name:"Parte "+(chapters.length+1),s:s.slice(i,i+60),on:true})}
+  return {title:file.name.replace(/\.[^.]+$/,""),author:"",chapters};
+}
+async function loadBook(slot,file){
+  try{
+    toast("Leggo il libro…");
+    const b=/\.epub$/i.test(file.name)?await readEpub(file):await readTxt(file);
+    if(!b.chapters.length||!b.chapters.some(c=>c.s.length))throw Error("vuoto");
+    b.title=b.title||file.name;b.id=Date.now();
+    S[slot]=b;await put(slot,b);renderHome();toast("Libro caricato");
+  }catch(e){toast("Non riesco a leggere questo file (solo EPUB senza protezioni o TXT)")}
+}
+const chapters=b=>b.chapters.map((c,i)=>({...c,i})).filter(c=>c.on);
+const source=(b,c)=>(b.author?b.author+", ":"")+b.title+" — "+b.chapters[c].name;
+
+/* ---------- schermata iniziale ---------- */
+function renderHome(){
+  const box=$("slots");box.innerHTML="";box.className="box";
+  for(const k of ["A","B"]){
+    const b=S[k];box.append(el("div",b?"Libro "+k+": "+b.title+(b.author?" · "+b.author:""):"Libro "+k+": nessuno"));
+    const row=el("div",null,"row"),lab=el("label",b?"Cambia":"Carica","file small"),inp=el("input");
+    inp.type="file";inp.accept=".epub,.txt,application/epub+zip,text/plain";inp.id="file"+k;
+    inp.onchange=()=>{if(inp.files[0])loadBook(k,inp.files[0])};
+    lab.append(inp);row.append(lab);
+    if(b){
+      const ch=el("button","Capitoli","small");ch.onclick=()=>openChapters(k);
+      const rm=el("button","Rimuovi","small del");rm.onclick=()=>confirmTap(rm,async()=>{S[k]=null;await put(k,null);renderHome()});
+      row.append(ch,rm);
+    }
+    box.append(row);
+  }
+  const one=S.A||S.B,two=S.A&&S.B;
+  $("goFalo").textContent=S.falo&&!S.falo.done?"Continua":"Gioca";
+  $("goVeglia").textContent=S.veglia&&!S.veglia.done?"Continua":"Gioca";
+  $("goFalo").disabled=!(one||(S.falo&&!S.falo.done));
+  $("newFalo").disabled=!one;
+  $("goVeglia").disabled=!(two||(S.veglia&&!S.veglia.done));
+  $("newVeglia").disabled=!two;
+  $("pick").style.display=two?"":"none";$("pick").textContent="Nuova partita con il libro "+solo+" (cambia)";
+  $("bookFalo").disabled=!S.falo;$("bookVeglia").disabled=!S.veglia;
+}
+function openChapters(k){
+  const l=$("chList");l.innerHTML="";
+  S[k].chapters.forEach(c=>{
+    const lab=el("label",null,"box"),cb=el("input");cb.type="checkbox";cb.checked=c.on;
+    cb.onchange=()=>{c.on=cb.checked;if(!chapters(S[k]).length){c.on=cb.checked=true;toast("Serve almeno un capitolo")}put(k,S[k])};
+    const h=el("span");h.append(cb,document.createTextNode(" "+c.name));
+    lab.append(h,el("span",(c.s[0]||"").slice(0,90)+"…","dim"));l.append(lab);
+  });
+  show("chap");
+}
+
+/* ---------- modalità 1: I falò ---------- */
+const cv=$("c"),x=cv.getContext("2d");
+const POS=[[30,88],[138,78],[82,118],[36,160],[142,150]];
+let solo="A"; /* libro scelto per la modalità singola */
+let F=null; /* stato volatile: eroe, bersaglio, fuoco acceso */
+function newFalo(){
+  const b=(solo==="B"&&S.B)||S.A||S.B;
+  S.falo={book:JSON.parse(JSON.stringify(b)),list:chapters(b).map(c=>c.i),n:0,wood:3,spots:[],got:0,entries:[],title:"I falò",done:false};
+  setSpots();saveFalo();openFalo();
+}
+function setSpots(){
+  const g=S.falo,s=g.book.chapters[g.list[g.n]].s;
+  const size=Math.min(4,s.length),count=Math.min(5,Math.max(1,Math.floor(s.length/size)));
+  const step=s.length/count;
+  g.spots=Array.from({length:count},(_,i)=>{
+    const from=Math.floor(i*step+Math.random()*Math.max(0,step-size));
+    return {from,to:Math.min(s.length,from+size),used:false};
+  });
+  g.wood=Math.min(3,count);g.got=0;g.open=null;
+}
+const saveFalo=()=>put("falo",S.falo);
+function openFalo(){
+  F={hx:90,hy:185,tx:90,ty:185,goal:null,t:0};
+  show("falo");renderFalo();
+}
+const weather=()=>{const g=S.falo;return g.list.length>1?g.n/(g.list.length-1):0};
+function renderFalo(){
+  const g=S.falo,p=$("fPanel");p.innerHTML="";
+  if(g.done){
+    p.append(el("p","Hai attraversato il libro. Il tuo è pronto."));
+    const b=el("button","Apri il mio libro","main");b.onclick=()=>openBook("falo");p.append(b);
+    $("fInfo").textContent="fine";return;
+  }
+  $("fInfo").textContent="capitolo "+(g.n+1)+"/"+g.list.length+" · legna "+g.wood+" · frasi "+g.entries.length;
+  if(g.open!=null){
+    const sp=g.spots[g.open],ch=g.list[g.n],s=g.book.chapters[ch].s;
+    const bar=el("div",null,"bar"),i=el("i");i.id="fBurn";bar.append(i);
+    p.append(bar,el("div","Raccogli una frase prima che il fuoco si spenga.","dim"));
+    for(let j=sp.from;j<sp.to;j++){
+      const b=el("button",s[j],"fr a");
+      b.onclick=()=>{g.entries.push({parts:[{text:s[j],src:source(g.book,ch)}]});g.got++;g.open=null;saveFalo();renderFalo()};
+      p.append(b);
+    }
+    return;
+  }
+  p.append(el("p",g.got?"Hai "+g.got+(g.got>1?" frasi":" frase")+" di questo capitolo.":"Tocca un falò spento per raggiungerlo."));
+  if(g.got){
+    const b=el("button",g.n+1<g.list.length?"Capitolo successivo":"Chiudi il libro","main");
+    b.onclick=nextChapter;p.append(b);
+  }
+  const last=g.entries[g.entries.length-1];
+  if(last)p.append(el("p","«"+last.parts[0].text+"»","dim"));
+}
+function nextChapter(){
+  const g=S.falo;g.n++;
+  if(g.n>=g.list.length){g.n=g.list.length-1;g.done=true}else setSpots();
+  F.hx=F.tx=90;F.hy=F.ty=185;F.goal=null;saveFalo();renderFalo();
+}
+function ignite(i){
+  const g=S.falo,sp=g.spots[i];
+  const chars=g.book.chapters[g.list[g.n]].s.slice(sp.from,sp.to).join(" ").length;
+  sp.used=true;g.wood--;g.open=i;
+  g.max=g.left=Math.max(20,chars/14)*(1.5-.7*weather());
+  saveFalo();renderFalo();
+}
+cv.addEventListener("pointerdown",e=>{
+  const g=S.falo;if(!g||g.done||g.open!=null)return;
+  const r=cv.getBoundingClientRect(),mx=(e.clientX-r.left)/r.width*180,my=(e.clientY-r.top)/r.height*200;
+  F.goal=null;F.tx=Math.max(6,Math.min(174,mx));F.ty=Math.max(72,Math.min(192,my));
+  g.spots.forEach((s,i)=>{if(!s.used&&g.wood>0&&Math.hypot(mx-POS[i][0],my-POS[i][1])<18){F.goal=i;F.tx=POS[i][0];F.ty=POS[i][1]+9}});
+});
+function px(c,col,a,b,w=1,h=1){c.fillStyle=col;c.fillRect(a|0,b|0,w,h)}
+function disc(c,col,a,b,r){c.fillStyle=col;for(let i=-r;i<=r;i++){const w=Math.sqrt(r*r-i*i)|0;c.fillRect((a|0)-w,(b|0)+i,w*2+1,1)}}
+function flame(c,a,b,size,t){
+  for(let i=0;i<3;i++){
+    const col=["#c8442e","#ff9a2e","#ffe27a"][i],h=(size*(1-i*.28))|0,w=(size*(.7-i*.18))|0;
+    for(let y=0;y<h;y++){const ww=Math.max(1,w*(1-y/h)|0);px(c,col,a-ww/2+Math.sin(t*9+y*.8+i)*1.2,b-y,ww,1)}
+  }
+  for(let k=0;k<4;k++){const u=(t*.8+k*.27)%1;px(c,"#ffd75e",a+Math.sin(k*9+t*2)*6,b-size-u*16)}
+}
+const logs=(c,a,b)=>{px(c,"#5a3a24",a-7,b,15,3);px(c,"#3c2618",a-5,b+3,11,2)};
+function drawFalo(dt){
+  const g=S.falo,t=F.t+=dt,w=weather();
+  px(x,"#090b1a",0,0,180,30);px(x,"#10142c",0,30,180,40);
+  for(let i=0;i<30;i++)if(w<.5&&Math.sin(t*2+i*3)>-.5)px(x,"#cfd6ff",(i*47)%180,(i*13)%40);
+  disc(x,"#efe8c0",150,18,7);disc(x,"#090b1a",146+6*(g.n%3),15,6);
+  [["#1a2036",46,9,.035],["#141a2a",60,7,.055],["#10180f",70,4,.09]].forEach(([c,base,amp,f],k)=>{
+    for(let i=0;i<180;i+=2){const y=base+Math.sin(i*f+k*2+g.n)*amp|0;px(x,c,i,y,2,200-y)}
+  });
+  for(let i=0;i<90;i++)px(x,i%3?"#17231a":"#233322",(i*67)%180,76+(i*29)%122,1,2);
+  for(let i=0;i<5;i++)px(x,"#ffb347",12+i*37+(i%2)*9,64+(i%3)*2);
+  g.spots.forEach((s,i)=>{
+    const [a,b]=POS[i];
+    if(g.open===i){disc(x,"rgba(255,150,50,.10)",a,b,30);disc(x,"rgba(255,180,70,.14)",a,b,18);logs(x,a,b);flame(x,a,b,6+14*Math.max(0,g.left/g.max),t)}
+    else if(s.used){logs(x,a,b);px(x,"#777",a-3,b-1,7,1)}
+    else{logs(x,a,b);if(g.wood>0){const u=(t+i*.4)%1.4;px(x,"#8b8fa8",a,b-4-u*8)}}
+  });
+  const dx=F.tx-F.hx,dy=F.ty-F.hy,d=Math.hypot(dx,dy);
+  if(d>1){const v=Math.min(d,52*dt);F.hx+=dx/d*v;F.hy+=dy/d*v}
+  else if(F.goal!=null&&g.open==null){const i=F.goal;F.goal=null;ignite(i)}
+  const hx=F.hx|0,hy=F.hy|0,step=d>1&&Math.sin(t*14)>0?1:0;
+  disc(x,"rgba(255,220,140,.10)",hx,hy-5,12);
+  px(x,"#d9c9a3",hx-1,hy-13,4,4);px(x,"#3b3050",hx-3,hy-14,8,1);px(x,"#3b3050",hx-1,hy-16,4,2);
+  px(x,"#7a5a8a",hx-2,hy-9,6,6);px(x,"#2b2440",hx-2,hy-3,2,3-step);px(x,"#2b2440",hx+2,hy-3,2,2+step);
+  px(x,"#ffd75e",hx+5,hy-7,2,3);
+  if(w>.3){const n=w*90|0;for(let i=0;i<n;i++){const yy=(i*53+t*170)%200,xx=(i*37-t*40*w+18000)%180;px(x,"rgba(160,185,240,.4)",xx,yy,1,3)}}
+  if(w>.6)for(let i=0;i<8;i++)px(x,"rgba(200,200,220,.25)",(i*71+t*90)%220-30,40+i*19,14,1);
+}
+function stepFalo(dt){
+  const g=S.falo;
+  if(g.open!=null){
+    g.left-=dt;const b=$("fBurn");if(b)b.style.width=Math.max(0,g.left/g.max*100)+"%";
+    if(g.left<=0){
+      g.open=null;
+      if(!g.got&&(g.wood<=0)){toast("Il fuoco si è spento. Cerchi altra legna.");setSpots()}
+      else toast("Il fuoco si è spento.");
+      saveFalo();renderFalo();
+    }
+  }
+  drawFalo(dt);
+}
+
+/* ---------- modalità 2: La veglia ---------- */
+const STOP=new Set("della delle degli dello nella nelle negli sulla sulle dalla dalle alla alle allo agli anche ancora come cosa cose dopo dove essere sono erano stato stata quando quella quello quelle quelli questa questo queste questi perche poco molto tutto tutta tutti tutte senza sempre loro nostro vostro suoi miei tuoi aveva avevano avere fatto fare disse diceva invece intanto mentre proprio quasi ogni altro altra altri altre sotto sopra contro verso prima adesso allora quindi oppure nemmeno neppure niente nulla qualche qualcosa qualcuno with that this from have were".split(" "));
+function roots(s){
+  return new Set(s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().split(/[^a-z]+/).filter(w=>w.length>3&&!STOP.has(w)).map(w=>w.length>5?w.slice(0,5):w.slice(0,4)));
+}
+const shared=(a,b)=>{const r=roots(b);return [...roots(a)].filter(w=>r.has(w))};
+const NIGHT=20;
+let V={a:null,b:null,swap:false};
+function pool(b){
+  const all=[];
+  chapters(b).forEach(c=>c.s.forEach(t=>{if(t.length>=15&&t.length<=170)all.push({t,c:c.i})}));
+  return all.length>=3?all:chapters(b).flatMap(c=>c.s.map(t=>({t:t.slice(0,170),c:c.i})));
+}
+function newVeglia(){
+  const copy=b=>JSON.parse(JSON.stringify(b));
+  S.veglia={A:copy(S.A),B:copy(S.B),turn:0,fire:60,entries:[],title:"I falò",done:false,won:false,hand:null};
+  deal();saveVeglia();openVeglia();
+}
+const saveVeglia=()=>put("veglia",S.veglia);
+function deal(){
+  const g=S.veglia,used=new Set(g.entries.flatMap(e=>e.parts.map(p=>p.text)));
+  const free=b=>{const p=pool(b).filter(o=>!used.has(o.t));return p.length>=3?p:pool(b)};
+  const pa=free(g.A),pb=shuffle(free(g.B));
+  const a=shuffle(pa).slice(0,3),b=pb.slice(0,3);
+  /* almeno un legame possibile, quando i due libri ne offrono */
+  if(!a.some(m=>b.some(n=>shared(m.t,n.t).length))){
+    for(const m of shuffle(a)){const n=pb.find(o=>shared(m.t,o.t).length);if(n){b[Math.random()*b.length|0]=n;break}}
+  }
+  g.max=g.left=Math.max(18,45-g.turn*1.4);
+  g.hand={a,b};
+}
+function openVeglia(){V={a:null,b:null,swap:false,t:0,acc:0};show("veglia");renderVeglia()}
+function renderVeglia(){
+  const g=S.veglia,p=$("vPanel");p.innerHTML="";
+  $("vSwap").textContent="Ordine: "+(V.swap?"B → A":"A → B");
+  $("vSwap").style.visibility=$("vJoin").style.visibility=g.done?"hidden":"visible";
+  $("vInfo").textContent=g.done?(g.won?"alba":"fuoco spento"):"turno "+(g.turn+1)+"/"+NIGHT;
+  if(g.done){
+    p.append(el("p",g.won?"È l'alba. Il fuoco ha resistito.":"Il fuoco si è spento. Restano le frasi che hai unito."));
+    const b=el("button","Apri il mio libro","main");b.onclick=()=>openBook("veglia");p.append(b);
+    hud();return;
+  }
+  for(const k of ["a","b"]){
+    p.append(el("div",k.toUpperCase()+" · "+g[k.toUpperCase()].title,"dim"));
+    g.hand[k].forEach((o,i)=>{
+      const b=el("button",o.t,"fr "+k+(V[k]===i?" sel":""));b.setAttribute("aria-pressed",V[k]===i);
+      b.onclick=()=>{V[k]=i;const top=p.scrollTop;renderVeglia();p.scrollTop=top};p.append(b);
+    });
+  }
+  $("vJoin").disabled=V.a==null||V.b==null;hud();
+}
+function hud(){
+  const g=S.veglia;
+  $("vFire").style.width=Math.max(0,g.fire)+"%";$("vTime").style.width=Math.max(0,g.done?0:g.left/g.max*100)+"%";
+}
+function join(){
+  const g=S.veglia;if(V.a==null||V.b==null||g.done)return;
+  const a=g.hand.a[V.a],b=g.hand.b[V.b],link=shared(a.t,b.t);
+  const parts=[{text:a.t,src:source(g.A,a.c)},{text:b.t,src:source(g.B,b.c)}];
+  if(V.swap)parts.reverse();
+  g.entries.push({parts});
+  const gain=link.length?Math.min(40,8+link.length*14):-18;
+  g.fire=Math.min(100,g.fire+gain);
+  toast(link.length?"Il fuoco sale: legame in «"+link.join("-, ")+"-»":"Nessun legame. Il fuoco cala.");
+  endTurn();
+}
+function endTurn(){
+  const g=S.veglia;g.turn++;V.a=V.b=null;
+  if(g.fire<=0){g.fire=0;g.done=true}
+  else if(g.turn>=NIGHT){g.done=true;g.won=true}
+  else deal();
+  saveVeglia();renderVeglia();$("vPanel").scrollTop=0;
+}
+const vc=$("v"),y=vc.getContext("2d");
+function stepVeglia(dt){
+  const g=S.veglia,t=V.t+=dt,w=g.turn/NIGHT;
+  if(!g.done){
+    g.left-=dt;g.fire-=(.25+.6*w)*dt;V.acc+=dt;
+    if(V.acc>4){V.acc=0;saveVeglia()}
+    if(g.fire<=0){g.fire=0;g.done=true;saveVeglia();renderVeglia()}
+    else if(g.left<=0){g.fire-=12;toast("Troppo tardi. Il fuoco cala.");endTurn()}
+    hud();
+  }
+  px(y,g.won?"#5b3a72":"#090b1a",0,0,180,56);
+  if(g.won){disc(y,"#ffcf8a",150,44,10)}else for(let i=0;i<22;i++)if(Math.sin(t*2+i*3)>-.4)px(y,"#cfd6ff",(i*47)%180,(i*13)%30);
+  for(let i=0;i<180;i+=2){const h=42+Math.sin(i*.045)*6|0;px(y,"#10180f",i,h,2,56-h)}
+  if(g.fire>0){disc(y,"rgba(255,150,50,.12)",90,48,12+g.fire*.28|0);flame(y,90,49,5+g.fire*.3,t)}
+  logs(y,90,49);
+  px(y,"#d9c9a3",66,39,4,4);px(y,"#7a5a8a",65,43,7,7);px(y,"#3b3050",64,38,8,1);
+  if(w>.4)for(let i=0;i<(w*50|0);i++)px(y,"rgba(160,185,240,.4)",(i*37-t*60+18000)%180,(i*23+t*110)%56,3,1);
+}
+
+/* ---------- il libro prodotto ---------- */
+let bk="falo";
+function compose(){
+  const g=S[bk],sources=[],num=s=>{let i=sources.indexOf(s);if(i<0)i=sources.push(s)-1;return i+1};
+  const paras=g.entries.map(e=>e.parts.map(p=>p.text+" ["+num(p.src)+"]").join(" "));
+  return {title:($("bkTitle").value||"I falò").trim(),paras,sources};
+}
+function openBook(k){
+  bk=k;const g=S[k],body=$("bookBody");$("bkTitle").value=g.title;body.innerHTML="";
+  const c=compose();
+  body.append(el("h2",c.title));
+  if(!c.paras.length)body.append(el("p","Ancora nessuna frase.","dim"));
+  c.paras.forEach((t,i)=>{
+    const d=el("div",null,"row");d.style.flexWrap="nowrap";d.style.alignItems="flex-start";
+    const p=el("p",t),rm=el("button","✕","small del");rm.setAttribute("aria-label","Cancella la frase");
+    rm.onclick=()=>confirmTap(rm,()=>{g.entries.splice(i,1);put(k,g);openBook(k)});
+    d.append(p,rm);body.append(d);
+  });
+  if(c.sources.length){body.append(el("h2","Fonti"));c.sources.forEach((s,i)=>body.append(el("p","["+(i+1)+"] "+s,"dim")))}
+  ["exEpub","exTxt","exPdf","bkClear"].forEach(id=>$(id).disabled=!c.paras.length);
+  show("book");
+}
+$("bkTitle").oninput=()=>{const g=S[bk];g.title=$("bkTitle").value;put(bk,g);const h=$("bookBody").querySelector("h2");if(h)h.textContent=g.title||"I falò"};
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+const crc=u=>{let c=~0;for(const b of u)c=CRC[(c^b)&255]^(c>>>8);return ~c>>>0};
+function zip(files){
+  const enc=new TextEncoder(),parts=[],dir=[];let off=0;
+  const rec=(len,fill)=>{const u=new Uint8Array(len),d=new DataView(u.buffer);fill((o,v)=>d.setUint16(o,v,true),(o,v)=>d.setUint32(o,v,true));return u};
+  for(const [name,text] of files){
+    const n=enc.encode(name),data=enc.encode(text),c=crc(data);
+    const h=rec(30,(s,l)=>{l(0,0x04034b50);s(4,20);s(6,0x800);s(12,33);l(14,c);l(18,data.length);l(22,data.length);s(26,n.length)});
+    dir.push(rec(46,(s,l)=>{l(0,0x02014b50);s(4,20);s(6,20);s(8,0x800);s(14,33);l(16,c);l(20,data.length);l(24,data.length);s(28,n.length);l(42,off)}),n);
+    parts.push(h,n,data);off+=30+n.length+data.length;
+  }
+  const size=dir.reduce((a,b)=>a+b.length,0);
+  const end=rec(22,(s,l)=>{l(0,0x06054b50);s(8,files.length);s(10,files.length);l(12,size);l(16,off)});
+  return new Blob([...parts,...dir,end],{type:"application/epub+zip"});
+}
+const esc=s=>s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+function makeEpub(c){
+  const page=(t,b)=>'<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="it"><head><title>'+esc(t)+'</title></head><body>'+b+'</body></html>';
+  const body="<h1>"+esc(c.title)+"</h1>"+c.paras.map(p=>"<p>"+esc(p)+"</p>").join("")+"<h2>Fonti</h2>"+c.sources.map((s,i)=>"<p>["+(i+1)+"] "+esc(s)+"</p>").join("");
+  return zip([
+    ["mimetype","application/epub+zip"],
+    ["META-INF/container.xml",'<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'],
+    ["c.opf",'<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">ifalo-'+Date.now()+'</dc:identifier><dc:title>'+esc(c.title)+'</dc:title><dc:language>it</dc:language><meta property="dcterms:modified">'+new Date().toISOString().slice(0,19)+'Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="t" href="t.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="t"/></spine></package>'],
+    ["nav.xhtml",page("Indice",'<nav epub:type="toc"><ol><li><a href="t.xhtml">'+esc(c.title)+'</a></li></ol></nav>')],
+    ["t.xhtml",page(c.title,body)]
+  ]);
+}
+async function deliver(blob,name){
+  const f=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&matchMedia("(pointer:coarse)").matches&&navigator.canShare({files:[f]})){
+    try{await navigator.share({files:[f]});return}catch(e){if(e.name==="AbortError")return}
+  }
+  const a=el("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+const fname=(t,ext)=>(t.replace(/[^\p{L}\p{N} _-]/gu,"").trim()||"I falo")+"."+ext;
+$("exEpub").onclick=()=>{const c=compose();deliver(makeEpub(c),fname(c.title,"epub"))};
+$("exTxt").onclick=()=>{const c=compose();deliver(new Blob([c.title+"\n\n"+c.paras.join("\n\n")+"\n\nFonti\n"+c.sources.map((s,i)=>"["+(i+1)+"] "+s).join("\n")],{type:"text/plain"}),fname(c.title,"txt"))};
+$("exPdf").onclick=()=>print();
+$("bkClear").onclick=e=>confirmTap(e.target,async()=>{S[bk]=null;await put(bk,null);renderHome();show("home")});
+
+/* ---------- comandi ---------- */
+document.querySelectorAll("[data-home]").forEach(b=>b.onclick=()=>{
+  if(screen==="falo")saveFalo();if(screen==="veglia")saveVeglia();renderHome();show("home")});
+$("pick").onclick=()=>{solo=solo==="A"?"B":"A";renderHome()};
+$("chOk").onclick=()=>{renderHome();show("home")};
+$("goFalo").onclick=()=>S.falo&&!S.falo.done?openFalo():newFalo();
+$("goVeglia").onclick=()=>S.veglia&&!S.veglia.done?openVeglia():newVeglia();
+$("newFalo").onclick=e=>S.falo?confirmTap(e.target,newFalo):newFalo();
+$("newVeglia").onclick=e=>S.veglia?confirmTap(e.target,newVeglia):newVeglia();
+$("bookFalo").onclick=()=>openBook("falo");
+$("bookVeglia").onclick=()=>openBook("veglia");
+$("fSave").onclick=async()=>toast(await saveFalo()?"Partita salvata":"Questo browser non permette di salvare");
+$("vSave").onclick=async()=>toast(await saveVeglia()?"Partita salvata":"Questo browser non permette di salvare");
+$("vSwap").onclick=()=>{V.swap=!V.swap;$("vSwap").textContent="Ordine: "+(V.swap?"B → A":"A → B")};
+$("vJoin").onclick=join;
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(screen==="falo")saveFalo();if(screen==="veglia")saveVeglia()}});
+
+let prev=0;
+function loop(now){
+  const dt=document.hidden?0:Math.min(.1,(now-(prev||now))/1000);prev=now;
+  if(screen==="falo"&&S.falo)stepFalo(dt);
+  if(screen==="veglia"&&S.veglia)stepVeglia(dt);
+  requestAnimationFrame(loop);
+}
+(async()=>{
+  for(const k in S)S[k]=await get(k);
+  renderHome();requestAnimationFrame(loop);
+  if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+</script>
+</body>
+</html>
